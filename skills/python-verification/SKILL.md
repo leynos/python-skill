@@ -92,7 +92,8 @@ three are installed.
 - A verification CI job runs expensive tools on every push without a stated
   assurance target.
 - A snapshot is treated as the system of record for an invariant. The property
-  is the specification; the snapshot is an example.
+  makes an executable claim about the requirement; review that claim. The
+  snapshot is an example, not independent validation of the specification.
 
 Read [selection-matrix.md](references/selection-matrix.md) when the choice is
 still unclear, then load the matching deep dive (`hypothesis`, `crosshair`, or

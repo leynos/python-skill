@@ -5,63 +5,65 @@ description: Run symbolic execution on Python functions with CrossHair to find c
 
 # CrossHair symbolic execution for Python
 
-CrossHair runs Python under symbolic execution backed by Z3. It explores
-reachable paths through a function, bounded by per-path timeouts, per-condition
-timeouts and a cap on consecutive iterations that make no progress, and reports
-concrete counter-examples when contracts or assertions fail. Where Hypothesis
-searches by random sampling and shrinks, CrossHair searches by satisfiability
-and reports a satisfying assignment.
+CrossHair runs Python with symbolic values backed by Z3. It searches reachable
+paths within the configured budget and can report counter-examples, confirm a
+condition under its supported semantics, or leave it unresolved. Hypothesis
+generates examples and shrinks failures; neither tool's search strategy is
+generally more thorough.
 
 ## When to apply
 
-Apply when the function under scrutiny:
+Apply to a small, deterministic function with a useful contract, a narrow
+boundary that generated tests may miss, or an independent implementation to
+compare. Keep example and Hypothesis tests alongside symbolic analysis.
 
-- is pure (no I/O, no time, no randomness),
-- has a small reachable state space (low loop depth, few collections),
-- carries a contract worth searching symbolically rather than sampling
-  (`assert`, PEP 316 docstrings, `icontract`, `deal`),
-- has a sibling implementation you want to compare against
-  (`diffbehavior`).
+Use other tools for thread scheduling, live I/O, wall time, or resource
+exhaustion. String, float, recursive, and collection-heavy code can be
+expensive; measure a bounded search before broadening it. Check support for
+native calls and plugins rather than assuming all C code is either supported or
+excluded.
 
-Do not apply when:
-
-- the function depends on threads, sockets, files, or wall time,
-- inputs are strings or floats over a wide domain (the SMT solver can
-  stall),
-- the function calls into C extensions (CrossHair cannot execute
-  through them),
-- you have a fast example-based suite that already covers the cases
-  — CrossHair complements Hypothesis, it does not replace it.
-
-## Installation
+## Installation and budgets
 
 ```bash
 uv add --dev crosshair-tool
 ```
 
-To use the Hypothesis backend below, also install `hypothesis-crosshair` with
-`uv add --dev hypothesis-crosshair`.
+For the Hypothesis backend, also install `hypothesis-crosshair`. Record the
+versions used. Set `--per_path_timeout`, `--per_condition_timeout`, or matching
+`# crosshair:` directives. CrossHair does not read `[tool.crosshair]` from
+`pyproject.toml`.
 
-Set per-path and per-condition timeouts with the `--per_path_timeout` and
-`--per_condition_timeout` CLI flags, or matching `# crosshair:` source
-directives. CrossHair does not read `[tool.crosshair]` from `pyproject.toml`.
+## State the claim
+
+Name the intended behaviour, production entry point, and admitted input/state
+domain. Justify assumptions through caller guarantees, runtime checks, or an
+explicit conditional scope. A concrete admissible witness shows nonemptiness;
+it does not establish that the domain includes every relevant case.
+
+Treat a stronger precondition or weaker postcondition as a change to the claim.
+Challenge an important contract with a plausible wrong result: the intended
+semantic obligation must fail, not compilation, imports, or an unrelated check.
+Keep this evidence in the existing test comment or PR description.
 
 ## Three modes
 
-### `check` — verify contracts and selected assertions
+### `check` — check contracts and selected assertions
 
 ```bash
-uv run crosshair check mypkg.parse
+uv run crosshair check mypkg.parse --report_all --per_condition_timeout 30
 ```
 
-By default, `crosshair check` checks PEP 316, `deal`, and `icontract`
-contracts. Include `asserts` in `--analysis_kind` to check Python `assert`
-statements as contracts. CrossHair analyzes only code reachable from a function
-with a contract; a targeted function needs at least one pre- or postcondition.
-In `asserts` mode, leading `assert` statements can supply those conditions.
-CrossHair explores paths within the budget and reports a counter-example when
-an active contract or selected assertion fails. PEP 316 docstring contracts
-look like:
+The default contract kinds are `PEP316`, `deal`, and `icontract`. Add `asserts`
+through `--analysis_kind` for assertion contracts. Targets need checkable
+contracts; inspect the selected functions and disabled directives.
+
+In `asserts` mode, the leading assertion block supplies **assumed
+preconditions**. Assertions after the operation express obligations. An initial
+`assert True` enables analysis without a domain restriction, but consecutive
+leading assertions still remain preconditions.
+
+PEP 316 makes the distinction explicit:
 
 ```python
 def withdraw(balance: int, amount: int) -> int:
@@ -73,38 +75,40 @@ def withdraw(balance: int, amount: int) -> int:
     return balance - amount
 ```
 
-`icontract` and `deal` use decorators (`@require`, `@ensure`) — both are
-supported.
+Zero exit status means no counter-example was reported. It can include
+`CANNOT_CONFIRM`, `PRE_UNSAT`, or no checkable targets. Preserve `CONFIRMED` as
+confirmation under the model and stated preconditions. Read the outcome table
+and assertion example in
+[`references/modes-and-limits.md`](references/modes-and-limits.md).
 
-### `cover` — find inputs for previously uncovered opcodes
+### `cover` — search for inputs reaching opcodes
 
 ```bash
 uv run crosshair cover mypkg.parse
 ```
 
-Use `cover` to search for additional test inputs within its configured budget.
-It can complement generated examples but does not guarantee additional
-coverage. Measure the results, then promote useful candidates to named
-regression tests.
+Measure whether suggested inputs add useful test coverage, then promote them to
+named regressions. Opcode reachability is not a semantic correctness claim.
 
-### `diffbehavior` — find an input where two functions disagree
+### `diffbehavior` — search for observable disagreement
 
 ```bash
 uv run crosshair diffbehavior mypkg.parse_old mypkg.parse_new
 ```
 
-The single most useful refactor tool: rename `parse` to `parse_old`, write
-`parse_new`, run `diffbehavior`. If CrossHair finds a disagreement within the
-budget, the refactor changed behaviour; if it finds none, behaviour is
-unchanged within the limits of the search.
+Pin an independent old implementation and compare it with the rewritten one. No
+disagreement found means exactly that under the search and observation model;
+it does not establish equivalence. Review return equality, argument mutation,
+and the selected exception-equivalence policy. Shared changed helpers or weak
+equality methods can hide differences.
 
 ## Hypothesis backend
 
-`hypothesis-crosshair` registers CrossHair as a Hypothesis backend. Use it for
-a targeted property when symbolic path search complements generated examples:
+Use the CrossHair backend for a targeted property:
 
 ```python
 from hypothesis import given, settings, strategies as st
+
 
 @settings(backend="crosshair")
 @given(x=st.integers())
@@ -112,56 +116,44 @@ def test_property(x: int) -> None:
     assert invariant(x)
 ```
 
-This backend uses CrossHair's symbolic search under its configured limits. Use
-it for targeted properties, not as a guarantee of broader coverage.
-
-## Limits
-
-- **Floats and strings**: Z3's theories for these are improving but
-  slow; expect timeouts on regex-heavy code.
-- **Collections**: bounded loops and small lists are fine; deep
-  recursion or unbounded collections stall.
-- **Async, threads, I/O**: not supported. Symbolic execution requires
-  determinism CrossHair can reason about.
-- **Performance**: each path costs SMT time. Budget per function;
-  parallelize across functions in CI.
+Backend selection changes the search mechanism and limits. It does not validate
+the property's specification or guarantee broader coverage.
 
 ## Project integration
 
-- Run `crosshair check` on a nightly job or on PRs that touch the
-  relevant module — not on every push (the search budget compounds).
-- Treat counter-examples as named regression tests pinned in the
-  unit-test file with a comment referencing the CrossHair run.
-- Use `diffbehavior` whenever a critical pure function is rewritten;
-  bake it into the refactor PR checklist.
+- Inspect the expected target inventory and record actual per-contract
+  outcomes. On versions supporting it, `--list_targets --json` reports targets
+  and skip reasons without solving. Preserve stdout, stderr, and exit status.
+- Record source revision, effective budgets, tool/plugin versions, assumptions,
+  and remaining scope in the existing PR or proof notes.
+- Run targeted checks on relevant PRs or a slower cadence according to cost.
+  A timeout or omitted target is incomplete evidence, not a confirmed contract.
+- Reproduce useful findings in ordinary Python with the real dependencies, and
+  retain named regression tests.
+- If extracting a pure model or replacing a dependency, retain selected tests
+  through the production wrapper. A source hash/import establishes provenance,
+  not semantic equivalence; a differential bridge test is sampled evidence.
 
-## Hard-won lessons
+## Model limits
 
-- **Search budget matters.** Longer per-path and per-condition timeouts may
-  permit more path exploration, at a runtime cost. Set them with the
-  `--per_path_timeout` and `--per_condition_timeout` CLI flags or the matching
-  `# crosshair:` source directives; CrossHair does not read them from
-  `pyproject.toml`.
-- **Pure functions only.** Wrapping an impure function in a "pretend
-  pure" shell to make CrossHair work usually means the shell is the bug.
-- **`diffbehavior` after every non-trivial refactor.** It is the
-  cheapest insurance against accidentally changing semantics during a
-  "cosmetic" rewrite.
-- **CrossHair and Hypothesis are complements.** Hypothesis samples inputs and
-  shrinks failures; CrossHair searches feasible paths symbolically. Their
-  different strategies can produce different counter-examples, and neither is
-  generally more thorough. Finding no counter-example within CrossHair's budget
-  does not prove the property.
+CrossHair executes code with symbolic proxies and models some operations
+approximately. Native calls, identity-sensitive logic, iterator-consuming
+contracts, and arithmetic support need review for the target. Deterministic
+symbolic behaviour does not establish concurrent, external-I/O, termination, or
+resource guarantees.
+
+Use the reference for per-mode outcomes, model boundaries, budget tuning, and
+small acceptance controls. Keep the acceptance run tied to the actual claim.
 
 ## References
 
 - [CrossHair documentation](https://crosshair.readthedocs.io/) and
-  [GitHub repository](https://github.com/pschanely/CrossHair).
-- [`crosshair check`](https://crosshair.readthedocs.io/en/latest/check.html),
-  [`crosshair cover`](https://crosshair.readthedocs.io/en/latest/cover.html),
-  [`crosshair diffbehavior`](https://crosshair.readthedocs.io/en/latest/diff_behavior.html).
+  [repository](https://github.com/pschanely/CrossHair).
+- [Contracts and targeting](https://crosshair.readthedocs.io/en/latest/contracts.html).
+- [Assert semantics](https://crosshair.readthedocs.io/en/latest/kinds_of_contracts.html).
+- [Limits](https://crosshair.readthedocs.io/en/latest/limitations.html).
+- [Cover](https://crosshair.readthedocs.io/en/latest/cover.html) and
+  [diffbehavior](https://crosshair.readthedocs.io/en/latest/diff_behavior.html).
 - [Hypothesis-CrossHair backend](https://github.com/pschanely/hypothesis-crosshair).
-- [`references/modes-and-limits.md`](references/modes-and-limits.md)
-  for the per-mode invocation patterns and limit cases.
-- Selection between CrossHair and other verification tools lives in
-  [`../python-verification/SKILL.md`](../python-verification/SKILL.md).
+- [Modes and limits](references/modes-and-limits.md) for detailed acceptance.
+- [Python verification](../python-verification/SKILL.md) for tool selection.

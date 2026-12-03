@@ -126,8 +126,17 @@ the tests that exercise the default deliberately omit the override so the
 default itself stays covered. They stub the Markdown tools with `cmd-mox` so
 that only the manifest targets under test execute.
 
-`mypy` runs in strict mode over `tests/` only; the catalogue's Markdown content
-is not type-checked, since it contains no Python.
+`tests/test_verification_examples.py` loads selected Python fences directly
+from the CrossHair and Hypothesis references. Each fence has an immediately
+preceding `<!-- tested-example: identifier -->` marker; the loader requires
+exactly one matching example. Tests exercise the corrected integer domain,
+independent sort and codec oracles, and the cache model's eviction and value
+semantics. Conforming fixtures pass, while targeted wrong behaviour fails the
+intended assertion. The CrossHair example runs in ordinary Python: these tests
+do not invoke its solver or validate symbolic result classification.
+
+`mypy` runs in strict mode over `tests/` only. It does not type-check Markdown
+code fences; the selected examples above are executed by the tests.
 
 ## Testing catalogue boundary
 

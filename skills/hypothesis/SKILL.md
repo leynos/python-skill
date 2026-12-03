@@ -91,6 +91,17 @@ Prefer properties that state behaviour independently of the implementation:
 Do not re-implement the production algorithm inside the assertion. A second
 copy of the same mistake is not an oracle.
 
+State the intended behaviour, actual entry point, and generated input/state
+domain. A strategy optimization must preserve that domain; justify any new
+bound from the contract or a stated search limit. An admitted example shows
+nonemptiness, not domain adequacy. Test invalid external requests separately
+when rejection is part of the public contract.
+
+Round trips can preserve a shared format mistake; idempotence can admit a
+constant result. Keep independent normative examples or semantic properties
+that reject the relevant wrong behaviour. The worked reference covers oracle
+state, domain preservation, and property sensitivity.
+
 ## Core concepts
 
 A property test pairs a **strategy** with a semantic assertion:
@@ -134,7 +145,7 @@ Use a simpler or different tool when:
 - the domain is tiny and genuinely exhaustive; enumerate it directly,
 - each example performs heavy real database, filesystem, network, or service
   I/O; move the property to a cheap model or fake, or write a bounded
-  integration test,
+  integration test, and retain selected tests through the production boundary,
 - the bug depends on scheduling, timing, load, or resource exhaustion; use
   concurrency, stress, benchmark, or profiler tooling,
 - the assertion merely restates the implementation and no independent
@@ -180,9 +191,9 @@ candidate reveals nothing about whether the failure still holds.
 
 Construct valid values instead. Replace "draw an integer, assume it is even"
 with "draw an integer and double it"; replace "draw `a` and `b`, assume
-`a < b`" with a strategy that constructs the ordered pair. Before-and-after
-examples live in
-[`references/strategy-examples.md`](references/strategy-examples.md).
+`a < b`" with a strategy that constructs the same ordered-pair domain. Do not
+silently remove negative values or boundary cases. Before-and-after examples
+live in [`references/strategy-examples.md`](references/strategy-examples.md).
 
 ## Anti-patterns
 
@@ -211,14 +222,26 @@ examples live in
 - Keep generated tests focused enough that the default profile remains fast.
   Add a slower profile or fuzzing job only for code that benefits from a wider
   search.
+- Reset mutable state per example. Function-scoped pytest fixtures reset once
+  per test function, not per Hypothesis example; use an in-test context manager
+  or the state-machine lifecycle. Do not suppress correctness health checks to
+  hide shared state.
 - Validate important properties with a deliberate mutation. Break the
   production code, confirm the property fails with a useful counter-example,
-  then restore it; mutmut can automate this across the suite.
+  then restore it; the intended semantic assertion must fail, not setup or an
+  unrelated check. Mutmut can automate this across the suite.
+- For material assurance claims, record revision, effective settings/backend,
+  domain, completed results, and remaining scope in the existing PR or test
+  notes. A skipped or interrupted run is not a passing completed search.
+- If a model/fake replaces production behaviour, state their relationship and
+  retain focused bridge tests through the real wrapper. Source hashes establish
+  provenance, not equivalence; differential tests remain sampled evidence.
 
 ## Hard-won lessons
 
-- **The property is the specification.** A broad strategy cannot rescue a weak
-  or circular assertion.
+- **The property makes a claim about the specification.** Review that claim
+  against requirements. Broad generation cannot rescue a weak or circular
+  assertion, and a passing sampled search is not proof.
 - **Strategies decide what gets searched.** Audit the domain before tuning the
   number of examples.
 - **Shrinking is sacred.** Preserve determinism, do not swallow failures, and
