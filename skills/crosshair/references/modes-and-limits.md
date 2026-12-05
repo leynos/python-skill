@@ -58,10 +58,17 @@ unresolved check into success merely because it produced no failure text.
 ## Assumptions and assertion placement
 
 In `asserts` mode, the leading assertion block restricts inputs. Assertions
-after the operation are checked obligations:
+after the operation are checked obligations. The stand-in keeps the snippet
+runnable when copied into a module; import the production function instead when
+checking a real package:
 
 <!-- tested-example: crosshair-withdraw -->
 ```python
+# Stand-in for the production operation under check.
+def withdraw(balance: int, amount: int) -> int:
+    return balance - amount
+
+
 def check_withdraw(balance: int, amount: int) -> None:
     assert amount >= 0
     assert balance >= amount
@@ -95,10 +102,11 @@ Measure which suggested inputs add useful tests. A parser smoke test may assert
 that admitted inputs do not raise when that is the contract; otherwise also
 check the semantic result or specified rejection.
 
-Use `pytest --cov-branch` to measure branch coverage of the ordinary test run.
-It does not measure CrossHair's opcode reachability, and neither metric
-establishes semantic correctness. Preserve significant generated inputs as
-named regressions with their intended behaviour.
+With pytest-cov installed, use `pytest --cov=mypkg --cov-branch` to measure
+branch coverage of the ordinary test run. It does not measure CrossHair's
+opcode reachability, and neither metric establishes semantic correctness.
+Preserve significant generated inputs as named regressions with their intended
+behaviour.
 
 ## Behavioural comparison
 
