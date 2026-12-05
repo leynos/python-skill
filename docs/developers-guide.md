@@ -28,8 +28,8 @@ versions of every `dev` dependency without a separate installation step. The
   (see "What the tests cover").
 - `mypy` — strict-mode type-checking of `tests/`.
 - `hypothesis` — property-based testing, used for the tracked-filename
-  property and for the verification examples' generated integers, lists and
-  state-machine histories.
+  property and the verification examples' generated integers and lists. It also
+  supplies the state-machine model whose named history the cache tests replay.
 - `pyyaml` — parses `SKILL.md` frontmatter in the manifest tests, so
   the assertions inspect YAML values rather than raw text.
 - `skills-ref` — validates a skill directory against the Agent Skills
