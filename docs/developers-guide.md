@@ -27,8 +27,9 @@ versions of every `dev` dependency without a separate installation step. The
   the Markdown tools. The one exception is `mdtablefix` in the end-to-end tests
   (see "What the tests cover").
 - `mypy` — strict-mode type-checking of `tests/`.
-- `hypothesis` — property-based testing, used for one test over
-  arbitrary tracked Markdown filenames.
+- `hypothesis` — property-based testing, used for the tracked-filename
+  property and for the verification examples' generated integers, lists and
+  state-machine histories.
 - `pyyaml` — parses `SKILL.md` frontmatter in the manifest tests, so
   the assertions inspect YAML values rather than raw text.
 - `skills-ref` — validates a skill directory against the Agent Skills
