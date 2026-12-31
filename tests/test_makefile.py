@@ -29,7 +29,7 @@ from tests._scratch import (
 if t.TYPE_CHECKING:  # pragma: no cover - typing only
     from cmd_mox import CmdMox, CommandDouble
 
-EXTERNAL_TOOLS = ("mdtablefix", "markdownlint-cli2", "nixie", "uv")
+EXTERNAL_TOOLS = ("mdtablefix", "markdownlint-cli2", "nixie", "uv", "actionlint")
 LINTER = "markdownlint-cli2"
 # The one glob the linter must receive, so narrowing it cannot pass unnoticed.
 MARKDOWN_GLOB = "**/*.md"
@@ -100,12 +100,14 @@ def test_fmt_is_not_part_of_check(scratch_repo: ScratchRepo) -> None:
 # --- failure propagation ----------------------------------------------------
 
 
-@pytest.mark.parametrize("failing", [LINTER, "nixie"])
+@pytest.mark.parametrize("failing", [LINTER, "nixie", "yamllint", "actionlint"])
 def test_lint_fails_when_a_tool_fails(
     scratch_repo: ScratchRepo, cmd_mox: CmdMox, failing: str
 ) -> None:
-    """A non-zero exit from either lint tool must fail `make lint`."""
-    for tool in (LINTER, "nixie"):
+    """A non-zero exit from any lint tool must fail `make lint`."""
+    scratch_repo.write("config.yml", "key: value\n")
+    scratch_repo.track("config.yml")
+    for tool in (LINTER, "nixie", "yamllint", "actionlint", "uv"):
         cmd_mox.stub(tool).returns(exit_code=1 if tool == failing else 0)
     cmd_mox.replay()
 
@@ -113,6 +115,44 @@ def test_lint_fails_when_a_tool_fails(
 
     cmd_mox.verify()
     assert result.returncode != 0, f"a failing {failing} did not fail the gate"
+
+
+def test_lint_hands_every_tracked_yaml_file_to_strict_yamllint(
+    scratch_repo: ScratchRepo, cmd_mox: CmdMox
+) -> None:
+    """The tree-wide lint covers tracked YAML only, strictly, and runs actionlint."""
+    scratch_repo.write("config.yml", "key: value\n")
+    scratch_repo.write("nested/other.yaml", "key: value\n")
+    scratch_repo.write("untracked.yml", "key: value\n")
+    scratch_repo.track("config.yml", "nested/other.yaml")
+    for tool in (LINTER, "nixie", "uv"):
+        cmd_mox.stub(tool).returns(exit_code=0)
+    yamllint = cmd_mox.spy("yamllint").returns(exit_code=0)
+    actionlint = cmd_mox.spy("actionlint").returns(exit_code=0)
+    cmd_mox.replay()
+
+    result = scratch_repo.make("lint")
+
+    cmd_mox.verify()
+    assert result.returncode == 0, result.stderr
+    assert [list(call.args) for call in yamllint.invocations] == [
+        ["--strict", "--", "config.yml", "nested/other.yaml"]
+    ]
+    assert actionlint.call_count == 1, "actionlint did not run exactly once"
+
+
+def test_nixie_target_runs_the_configured_command(
+    scratch_repo: ScratchRepo, cmd_mox: CmdMox
+) -> None:
+    """CI stubs nixie through `NIXIE`, so the target must honour the override."""
+    stub = cmd_mox.spy("nixie-stand-in").returns(exit_code=0)
+    cmd_mox.replay()
+
+    result = scratch_repo.make("nixie", "NIXIE=nixie-stand-in")
+
+    cmd_mox.verify()
+    assert result.returncode == 0, result.stderr
+    assert [list(call.args) for call in stub.invocations] == [["."]]
 
 
 def test_lint_passes_when_both_tools_pass(

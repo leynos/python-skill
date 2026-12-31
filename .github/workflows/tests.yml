@@ -13,6 +13,26 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+
+      - name: Install the YAML lint tools
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
+
+      # The Markdown lint workflow already runs markdownlint, and CI has never
+      # run nixie, so both are stubbed here.
+      - name: Run the lint gates
+        run: make lint MDLINT=true NIXIE=true
+
   tests:
     # A small pure-Python suite (about 20 s) stays on a GitHub-hosted runner; the
     # ceiling is a generous multiple of that, so a hang cannot hold a runner.
