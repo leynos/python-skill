@@ -141,6 +141,20 @@ def test_lint_hands_every_tracked_yaml_file_to_strict_yamllint(
     assert actionlint.call_count == 1, "actionlint did not run exactly once"
 
 
+def test_nixie_target_runs_the_configured_command(
+    scratch_repo: ScratchRepo, cmd_mox: CmdMox
+) -> None:
+    """CI stubs nixie through `NIXIE`, so the target must honour the override."""
+    stub = cmd_mox.spy("nixie-stand-in").returns(exit_code=0)
+    cmd_mox.replay()
+
+    result = scratch_repo.make("nixie", "NIXIE=nixie-stand-in")
+
+    cmd_mox.verify()
+    assert result.returncode == 0, result.stderr
+    assert [list(call.args) for call in stub.invocations] == [["."]]
+
+
 def test_lint_passes_when_both_tools_pass(
     scratch_repo: ScratchRepo, cmd_mox: CmdMox
 ) -> None:
