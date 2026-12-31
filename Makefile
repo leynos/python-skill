@@ -32,11 +32,25 @@ MDTABLEFIX ?= mdtablefix
 MDTABLEFIX_SELECT = --git --include-untracked
 MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 
-.PHONY: prepare help fmt markdownlint nixie lint check check-fmt typecheck test \
+.PHONY: prepare help fmt markdownlint nixie lint check check-fmt typecheck test yamllint actionlint \
 	skill-frontmatter-lint skill-manifest-validate skill-manifest-check
 
 prepare: ## Install the locked development environment, offline first
 	$(UV_GATE) prepare --group dev
+
+# YAMLLINT above is the locked dev-group copy that checks skill frontmatter; the
+# tree-wide lint uses the estate's installed pin.
+TREE_YAMLLINT ?= yamllint
+ACTIONLINT ?= actionlint
+NIXIE ?= nixie
+
+# yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
+# resolves that path against the working directory, so it runs from the root.
+yamllint: ## Lint every tracked YAML file strictly
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(TREE_YAMLLINT) --strict --
+
+actionlint: ## Lint the GitHub Actions workflows, including their shell scripts
+	$(ACTIONLINT)
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) \
@@ -50,9 +64,9 @@ markdownlint: ## Lint every Markdown file
 	$(MDLINT) '$(MD_GLOB)'
 
 nixie: ## Validate every Mermaid diagram
-	nixie .
+	$(NIXIE) .
 
-lint: markdownlint nixie skill-manifest-check ## Run all lint gates
+lint: markdownlint nixie skill-manifest-check yamllint actionlint ## Run all lint gates
 
 # Interrogate scans each target recursively, subject to its default exclusions.
 INTERROGATE_VERSION ?= 1.7.0

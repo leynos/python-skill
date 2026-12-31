@@ -29,7 +29,7 @@ from tests._scratch import (
 if t.TYPE_CHECKING:  # pragma: no cover - typing only
     from cmd_mox import CmdMox, CommandDouble
 
-EXTERNAL_TOOLS = ("mdtablefix", "markdownlint-cli2", "nixie", "uv")
+EXTERNAL_TOOLS = ("mdtablefix", "markdownlint-cli2", "nixie", "uv", "actionlint")
 LINTER = "markdownlint-cli2"
 # The one glob the linter must receive, so narrowing it cannot pass unnoticed.
 MARKDOWN_GLOB = "**/*.md"
