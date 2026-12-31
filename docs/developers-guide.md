@@ -57,9 +57,9 @@ versions of every `dev` dependency without a separate installation step. The
 | `make test`                    | Run `pytest` via `uv`                    |
 | `make check`                   | Default goal; runs every gate above      |
 
-`make lint` also runs `yamllint --strict` over every Git-tracked YAML file and
-`actionlint` (with `shellcheck`) over the workflows; install yamllint 1.38.0,
-actionlint 1.7.12 and shellcheck 0.11.0 locally. CI installs them through the
+`make lint` also runs the dev group's `yamllint --strict` over every
+Git-tracked YAML file and `actionlint` (with `shellcheck`) over the workflows;
+install actionlint 1.7.12 and ShellCheck locally. CI installs them through the
 shared `install-yaml-lint` action and runs `make lint` with markdownlint and
 nixie stubbed.
 

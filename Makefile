@@ -38,16 +38,13 @@ MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 prepare: ## Install the locked development environment, offline first
 	$(UV_GATE) prepare --group dev
 
-# YAMLLINT above is the locked dev-group copy that checks skill frontmatter; the
-# tree-wide lint uses the estate's installed pin.
-TREE_YAMLLINT ?= yamllint
 ACTIONLINT ?= actionlint
 NIXIE ?= nixie
 
 # yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
 # resolves that path against the working directory, so it runs from the root.
 yamllint: ## Lint every tracked YAML file strictly
-	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(TREE_YAMLLINT) --strict --
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
 
 actionlint: ## Lint the GitHub Actions workflows, including their shell scripts
 	$(ACTIONLINT)
