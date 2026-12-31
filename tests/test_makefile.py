@@ -107,8 +107,15 @@ def test_lint_fails_when_a_tool_fails(
     """A non-zero exit from any lint tool must fail `make lint`."""
     scratch_repo.write("config.yml", "key: value\n")
     scratch_repo.track("config.yml")
-    for tool in (LINTER, "nixie", "yamllint", "actionlint", "uv"):
+    for tool in (LINTER, "nixie", "actionlint"):
         cmd_mox.stub(tool).returns(exit_code=1 if tool == failing else 0)
+
+    def uv_result(invocation: Invocation) -> tuple[str, str, int]:
+        """Fail only the dev-group yamllint run when yamllint is under test."""
+        linting = invocation.args[4:5] == ["yamllint"]
+        return "", "", 1 if linting and failing == "yamllint" else 0
+
+    cmd_mox.stub("uv").runs(uv_result)
     cmd_mox.replay()
 
     result = scratch_repo.make("lint")
@@ -125,9 +132,9 @@ def test_lint_hands_every_tracked_yaml_file_to_strict_yamllint(
     scratch_repo.write("nested/other.yaml", "key: value\n")
     scratch_repo.write("untracked.yml", "key: value\n")
     scratch_repo.track("config.yml", "nested/other.yaml")
-    for tool in (LINTER, "nixie", "uv"):
+    for tool in (LINTER, "nixie"):
         cmd_mox.stub(tool).returns(exit_code=0)
-    yamllint = cmd_mox.spy("yamllint").returns(exit_code=0)
+    uv = cmd_mox.spy("uv").returns(exit_code=0)
     actionlint = cmd_mox.spy("actionlint").returns(exit_code=0)
     cmd_mox.replay()
 
@@ -135,9 +142,9 @@ def test_lint_hands_every_tracked_yaml_file_to_strict_yamllint(
 
     cmd_mox.verify()
     assert result.returncode == 0, result.stderr
-    assert [list(call.args) for call in yamllint.invocations] == [
-        ["--strict", "--", "config.yml", "nested/other.yaml"]
-    ]
+    linted = [list(c.args) for c in uv.invocations if c.args[4:5] == ["yamllint"]]
+    wrapper = ["run", "--group", "dev", "--", "yamllint"]
+    assert linted == [[*wrapper, "--strict", "--", "config.yml", "nested/other.yaml"]]
     assert actionlint.call_count == 1, "actionlint did not run exactly once"
 
 
